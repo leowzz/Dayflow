@@ -22,8 +22,8 @@ while IFS= read -r -d '' bundle; do
 done < <(find "$app/Contents" -depth -type d \( -name '*.framework' -o -name '*.xpc' -o -name '*.app' -o -name '*.bundle' \) -print0)
 codesign --force --timestamp=none --entitlements Dayflow/Dayflow/Dayflow.entitlements --sign "$APPLE_SIGNING_IDENTITY" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
-lipo -verify_arch arm64 "$app/Contents/MacOS/Dayflow"
-lipo -verify_arch arm64 "$app/Contents/Helpers/dayflow"
+lipo "$app/Contents/MacOS/Dayflow" -verify_arch arm64
+lipo "$app/Contents/Helpers/dayflow" -verify_arch arm64
 ln -s /Applications "$stage/Applications"
 dmg="dist/Dayflow-${version}-arm64.dmg"
 hdiutil create -volname "Dayflow $version" -srcfolder "$stage" -ov -format UDZO "$dmg"
