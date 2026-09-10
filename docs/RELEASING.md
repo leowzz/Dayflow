@@ -21,6 +21,8 @@ git push origin v2.4.6  # use the tag just created
 
 Every `v*` tag runs checks, builds an Apple Silicon macOS 14+ app, signs and verifies the app and DMG, checks the arm64 architecture, then publishes a GitHub Release with a SHA-256 checksum. A manual Release workflow run must select an existing version tag. CI also runs on main and pull requests without signing secrets.
 
+The compiled app is retained as a `dayflow-compiled-arm64` Actions artifact for three days, before certificate import and packaging. For packaging diagnostics, extract it to `build/Build/Products/Release/` at the matching version and run `bash scripts/release_dmg.sh` with a signing identity. This reuses the compiled app; `make package` builds first.
+
 ## Signing
 
 The persistent, dedicated self-signed certificate is stored outside the repository at `~/.config/dayflow/signing/`, with directory mode 700 and secret files mode 600. Back up this directory securely; reusing the certificate keeps future releases under the same identity. It is not an Apple Developer ID certificate and does not provide notarization or automatic Gatekeeper trust.

@@ -26,16 +26,26 @@ jobs:
         run: |
           test "$REF_TYPE" = tag
           python3 scripts/release.py check --version "$RELEASE_TAG"
+      - name: Build Apple Silicon app
+        run: make build
+      - name: Archive compiled app for packaging diagnostics
+        run: tar -czf "$RUNNER_TEMP/dayflow-compiled-arm64.tar.gz" -C build/Build/Products/Release Dayflow.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dayflow-compiled-arm64
+          path: ${{ runner.temp }}/dayflow-compiled-arm64.tar.gz
+          retention-days: 3
+          if-no-files-found: error
       - name: Import signing certificate
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: bash scripts/prepare-macos-signing.sh
-      - name: Build and sign Apple Silicon DMG
+      - name: Sign and package Apple Silicon DMG
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-        run: make package
+        run: bash scripts/release_dmg.sh
       - name: Delete temporary signing keychain
         if: always()
         run: |
