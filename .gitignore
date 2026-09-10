@@ -34,3 +34,8 @@ codexeval/
 
 # Dayflow CLI SwiftPM artifacts
 tools/dayflow-cli/.build/
+
+# Personal release build output (never store signing keys here)
+dist/
+__pycache__/
+!.env

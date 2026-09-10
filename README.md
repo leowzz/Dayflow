@@ -1,3 +1,9 @@
+# Dayflow — personal fork
+
+自用版本：移除了自动更新，保留本地记录和自定义 Provider。下载 [Fork Releases](https://github.com/leowzz/Dayflow/releases)，构建与发布见 [发布说明](docs/RELEASING.md)。
+
+---
+
 <div align="center">
   <img src="docs/images/dayflow_header.png" alt="Dayflow" width="380">
 

@@ -10,7 +10,6 @@
 		C469402F2E8C947E00CA648B /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = C469402E2E8C947E00CA648B /* Sentry */; };
 		C4A035B12E6CFEC600DE0FBD /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = C4A035B02E6CFEC600DE0FBD /* PostHog */; };
 		C4AD00032F0D00010000000C /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = C4AD00022F0D00010000000B /* MarkdownUI */; };
-		C4D74EB12E3608B5005E3CD7 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = C4D74EB02E3608B5005E3CD7 /* Sparkle */; };
 		C4EBF0022DBDF82000FC5824 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = C4EBF0012DBDF82000FC5824 /* GRDB */; };
 /* End PBXBuildFile section */
 
@@ -58,7 +57,6 @@
 			files = (
 				C4A035B12E6CFEC600DE0FBD /* PostHog in Frameworks */,
 				C4EBF0022DBDF82000FC5824 /* GRDB in Frameworks */,
-				C4D74EB12E3608B5005E3CD7 /* Sparkle in Frameworks */,
 				C469402F2E8C947E00CA648B /* Sentry in Frameworks */,
 				C4AD00032F0D00010000000C /* MarkdownUI in Frameworks */,
 			);
@@ -123,7 +121,6 @@
 			name = Dayflow;
 			packageProductDependencies = (
 				C4EBF0012DBDF82000FC5824 /* GRDB */,
-				C4D74EB02E3608B5005E3CD7 /* Sparkle */,
 				C4A035B02E6CFEC600DE0FBD /* PostHog */,
 				C469402E2E8C947E00CA648B /* Sentry */,
 				C4AD00022F0D00010000000B /* MarkdownUI */,
@@ -209,7 +206,6 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				C4EBF0002DBDF82000FC5824 /* XCRemoteSwiftPackageReference "GRDB" */,
-				C4D74EAF2E3608B5005E3CD7 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				C4A035AF2E6CFEC600DE0FBD /* XCRemoteSwiftPackageReference "posthog-ios" */,
 				C469402D2E8C947E00CA648B /* XCRemoteSwiftPackageReference "sentry-cocoa" */,
 				C4AD00012F0D00010000000A /* XCRemoteSwiftPackageReference "swift-markdown-ui" */,
@@ -442,7 +438,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 127;
 				DEVELOPMENT_ASSET_PATHS = "\"Dayflow/Preview Content\"";
-				DEVELOPMENT_TEAM = L75WYD8X4Y;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -478,7 +474,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 127;
 				DEVELOPMENT_ASSET_PATHS = "\"Dayflow/Preview Content\"";
-				DEVELOPMENT_TEAM = L75WYD8X4Y;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -506,7 +502,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 127;
-				DEVELOPMENT_TEAM = L75WYD8X4Y;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.1;
 				MARKETING_VERSION = 2.4.4;
@@ -524,7 +520,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 127;
-				DEVELOPMENT_TEAM = L75WYD8X4Y;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.1;
 				MARKETING_VERSION = 2.4.4;
@@ -541,7 +537,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 127;
-				DEVELOPMENT_TEAM = L75WYD8X4Y;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 2.4.4;
 				PRODUCT_BUNDLE_IDENTIFIER = teleportlabs.com.AmiTimeUITests;
@@ -557,7 +553,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 127;
-				DEVELOPMENT_TEAM = L75WYD8X4Y;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 2.4.4;
 				PRODUCT_BUNDLE_IDENTIFIER = teleportlabs.com.AmiTimeUITests;
@@ -634,14 +630,6 @@
 				minimumVersion = 2.4.1;
 			};
 		};
-		C4D74EAF2E3608B5005E3CD7 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/sparkle-project/Sparkle";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.7.1;
-			};
-		};
 		C4EBF0002DBDF82000FC5824 /* XCRemoteSwiftPackageReference "GRDB" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/groue/GRDB.swift";
@@ -667,11 +655,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C4AD00012F0D00010000000A /* XCRemoteSwiftPackageReference "swift-markdown-ui" */;
 			productName = MarkdownUI;
-		};
-		C4D74EB02E3608B5005E3CD7 /* Sparkle */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = C4D74EAF2E3608B5005E3CD7 /* XCRemoteSwiftPackageReference "Sparkle" */;
-			productName = Sparkle;
 		};
 		C4EBF0012DBDF82000FC5824 /* GRDB */ = {
 			isa = XCSwiftPackageProductDependency;
