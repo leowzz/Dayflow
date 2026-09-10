@@ -7,7 +7,7 @@ check:
 test:
 	xcodebuild test -project Dayflow/Dayflow.xcodeproj -scheme Dayflow -configuration Debug -destination 'platform=macOS' -only-testing:DayflowTests CODE_SIGNING_ALLOWED=NO
 build:
-	xcodebuild build -project Dayflow/Dayflow.xcodeproj -scheme Dayflow -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO 'ARCHS=arm64 x86_64'
+	xcodebuild build -project Dayflow/Dayflow.xcodeproj -scheme Dayflow -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO ARCHS=arm64
 package:
 	bash scripts/release_dmg.sh
 release:

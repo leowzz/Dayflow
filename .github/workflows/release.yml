@@ -32,7 +32,7 @@ jobs:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: bash scripts/prepare-macos-signing.sh
-      - name: Build and sign universal DMG
+      - name: Build and sign Apple Silicon DMG
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: make package
@@ -67,7 +67,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           cat > notes.md <<'NOTES'
-          Personal Dayflow fork for Apple Silicon and Intel, macOS 14+.
+          Personal Dayflow fork for Apple Silicon (arm64), macOS 14+.
 
           Signed with a persistent self-signed certificate; not Apple-notarized. macOS may require approval to open the downloaded app and renewed screen-recording permission after replacing the official app. Quit the old app before installing. Existing local data is retained; do not delete Application Support/Dayflow.
 

@@ -6,7 +6,7 @@ Download installers from https://github.com/leowzz/Dayflow/releases. This fork h
 
 - `make check`: verify version metadata and release transaction tests.
 - `make test`: build and run macOS unit tests.
-- `make build`: build a universal Release app and embedded CLI.
+- `make build`: build an Apple Silicon (arm64) Release app and embedded CLI.
 - `make package`: sign the app and DMG using `APPLE_SIGNING_IDENTITY`.
 - `make release`: increment the patch version, commit metadata, create an annotated tag locally.
 - `make release V=v3.0.0`: choose an explicit increasing version.
@@ -16,10 +16,10 @@ Download installers from https://github.com/leowzz/Dayflow/releases. This fork h
 ```sh
 make release
 git push origin HEAD
-git push origin v2.4.5  # use the tag just created
+git push origin v2.4.6  # use the tag just created
 ```
 
-Every `v*` tag runs checks, builds a universal macOS 14+ app, signs and verifies the app and DMG, checks both CPU architectures, then publishes a GitHub Release with a SHA-256 checksum. A manual Release workflow run must select an existing version tag. CI also runs on main and pull requests without signing secrets.
+Every `v*` tag runs checks, builds an Apple Silicon macOS 14+ app, signs and verifies the app and DMG, checks the arm64 architecture, then publishes a GitHub Release with a SHA-256 checksum. A manual Release workflow run must select an existing version tag. CI also runs on main and pull requests without signing secrets.
 
 ## Signing
 
