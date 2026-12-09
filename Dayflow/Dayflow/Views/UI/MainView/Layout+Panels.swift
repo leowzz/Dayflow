@@ -70,7 +70,7 @@ extension MainView {
       case .chat:
         ChatPanelView()
       case .flow:
-        FlowView()
+        Color.clear
       case .agents:
         AgentPlaybackView()
       case .daily:
@@ -84,6 +84,14 @@ extension MainView {
         GeometryReader { geo in
           timelinePanel(geo: geo)
         }
+      }
+
+      // Outside the switch so it keeps its web view while another tab shows.
+      if flowAlive || selectedIcon == .flow {
+        FlowView()
+          .opacity(selectedIcon == .flow ? 1 : 0)
+          .allowsHitTesting(selectedIcon == .flow)
+          .accessibilityHidden(selectedIcon != .flow)
       }
     }
     .padding(0)
@@ -148,12 +156,9 @@ extension MainView {
       timelineFooter
     }
     .coordinateSpace(name: "TimelinePane")
-    .onPreferenceChange(TimelineTimeLabelFramesPreferenceKey.self) { frames in
-      timelineTimeLabelFrames = frames
-    }
     .onPreferenceChange(WeeklyHoursFramePreferenceKey.self) { frame in
-      // Deferred for the same reason as the cards-layer frame in
-      // CanvasTimelineDataView: avoid state writes during the layout pass.
+      // Deferred to avoid state writes during the layout pass. The footer sits
+      // outside the scroll view, so this only fires on resize.
       DispatchQueue.main.async {
         weeklyHoursFrame = frame
       }
@@ -165,7 +170,11 @@ extension MainView {
       TabFilterBar(
         categories: categoryStore.editableCategories,
         idleCategory: categoryStore.idleCategory,
-        onManageCategories: { showCategoryEditor = true }
+        mutedCategoryKeys: $mutedCategoryKeys,
+        onManageCategories: { showCategoryEditor = true },
+        onMoveCategory: { id, targetID in
+          categoryStore.moveCategory(id: id, toPositionOf: targetID)
+        }
       )
       .padding(.leading, 10 + TimelineAlignment.categoryRowInset)
       .opacity(contentOpacity)
@@ -180,7 +189,7 @@ extension MainView {
             hasAnyActivities: $hasAnyActivities,
             refreshTrigger: $refreshActivitiesTrigger,
             weeklyHoursFrame: weeklyHoursFrame,
-            weeklyHoursIntersectsCard: $weeklyHoursIntersectsCard,
+            footerState: timelineFooterState,
             contentLeadingInset: 0,
             hourHeight: TimelineScale.hourHeight,
             cardTextFontSize: TimelineTypography.cardTextFontSize,
@@ -194,7 +203,8 @@ extension MainView {
             cardCompactVerticalPadding: TimelineCardLayout.compactVerticalPadding,
             cardNormalVerticalPadding: TimelineCardLayout.normalVerticalPadding,
             cardHoverScale: TimelineCardLayout.hoverScale,
-            cardPressedScale: TimelineCardLayout.pressedScale
+            cardPressedScale: TimelineCardLayout.pressedScale,
+            mutedCategoryKeys: mutedCategoryKeys
           )
           // Day is the zoomed-IN view (1/7 of a week). Entering Day feels
           // like diving into a single column: grow from 0.95 → 1 + fade in.
@@ -213,8 +223,9 @@ extension MainView {
             onSelectActivity: selectTimelineActivity,
             onClearSelection: { clearTimelineSelection() },
             weeklyHoursFrame: weeklyHoursFrame,
-            weeklyHoursIntersectsCard: $weeklyHoursIntersectsCard,
-            hideCardsForModeSwitch: hideWeekCardsDuringModeSwitch
+            footerState: timelineFooterState,
+            hideCardsForModeSwitch: hideWeekCardsDuringModeSwitch,
+            mutedCategoryKeys: mutedCategoryKeys
           )
           // Week is the zoomed-OUT view (7 days). Entering Week from Day
           // feels like pulling back: start at 1.05 (slightly too large) and
@@ -241,21 +252,28 @@ extension MainView {
   }
 
   private var timelineFooter: some View {
-    let weeklyHoursOpacity =
-      weeklyHoursFadeOpacity * (weeklyHoursIntersectsCard ? 0 : 1)
     let reviewPromptCount = cardsToReviewPromptCount
 
     return ZStack(alignment: .bottom) {
-      HStack(alignment: .bottom) {
-        weeklyHoursText
-          .opacity(contentOpacity * weeklyHoursOpacity)
+      // Figma (Dayflow - minor adjustments, 2:1141): Copy timeline and the hours on the left,
+      // the Privacy shield toggle on the right.
+      HStack(alignment: .center, spacing: 10) {
+        copyTimelineButton
+          .opacity(contentOpacity)
+
+        TimelineFooterFade(state: timelineFooterState) {
+          weeklyHoursText
+        }
+        .opacity(contentOpacity)
 
         Spacer()
 
-        copyTimelineButton
+        PrivacyShieldFooterItem()
           .opacity(contentOpacity)
       }
-      .padding(.horizontal, 24)
+      .padding(.leading, 24)
+      // Lines the toggle's right edge up with the timeline cards: 5pt column padding plus the cards' 5pt inset.
+      .padding(.trailing, 10)
 
       if timelineMode == .day, reviewPromptCount > 0 {
         CardsToReviewButton(count: reviewPromptCount) {
@@ -310,35 +328,47 @@ extension MainView {
       timelineActivityInspector(activity: activity, geo: geo)
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
     } else {
-      DaySummaryView(
-        selectedDate: selectedDate,
-        categories: categoryStore.categories,
-        storageManager: StorageManager.shared,
-        cardsToReviewCount: reviewPromptCount,
-        reviewRefreshToken: reviewSummaryRefreshToken,
-        recordingControlMode: RecordingControl.currentMode(
-          appState: appState,
-          pauseManager: pauseManager
-        ),
-        goalPromptDay: pendingGoalPromptDay,
-        onGoalPromptHandled: { day in
-          markDailyGoalPromptHandled(day: day)
-        },
-        onReviewTap: {
-          guard reviewPromptCount > 0 else { return }
-          withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-            showTimelineReview = true
+      VStack(spacing: 0) {
+        GettingStartedChecklistCard(onOpenTab: { tab in
+          withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) {
+            selectedIcon = tab
           }
-        },
-        onShowGoalFlow: { presentation in
-          withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
-            goalFlowPresentation = presentation
-          }
-        }
-      )
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+        })
+
+        daySummary(reviewPromptCount: reviewPromptCount)
+      }
       .transition(.opacity.combined(with: .scale(scale: 0.98)))
     }
+  }
+
+  private func daySummary(reviewPromptCount: Int) -> some View {
+    DaySummaryView(
+      selectedDate: selectedDate,
+      categories: categoryStore.categories,
+      storageManager: StorageManager.shared,
+      cardsToReviewCount: reviewPromptCount,
+      reviewRefreshToken: reviewSummaryRefreshToken,
+      recordingControlMode: RecordingControl.currentMode(
+        appState: appState,
+        pauseManager: pauseManager
+      ),
+      goalPromptDay: pendingGoalPromptDay,
+      onGoalPromptHandled: { day in
+        markDailyGoalPromptHandled(day: day)
+      },
+      onReviewTap: {
+        guard reviewPromptCount > 0 else { return }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+          showTimelineReview = true
+        }
+      },
+      onShowGoalFlow: { presentation in
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+          goalFlowPresentation = presentation
+        }
+      }
+    )
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   @ViewBuilder
@@ -411,20 +441,6 @@ extension MainView {
     }
   }
 
-  private var weeklyHoursFadeOpacity: Double {
-    guard weeklyHoursFrame != .zero, !timelineTimeLabelFrames.isEmpty else { return 1 }
-    var maxOverlap: CGFloat = 0
-    for frame in timelineTimeLabelFrames {
-      let intersection = weeklyHoursFrame.intersection(frame)
-      if !intersection.isNull {
-        maxOverlap = max(maxOverlap, intersection.height)
-      }
-    }
-    guard maxOverlap > 0 else { return 1 }
-    let clamped = min(maxOverlap, weeklyHoursFadeDistance)
-    return Double(1 - (clamped / weeklyHoursFadeDistance))
-  }
-
   private var weeklyHoursText: some View {
     let textColor = theme.textTertiary
     let parts = timelineTrackedMinutesParts
@@ -487,7 +503,10 @@ extension MainView {
         }
       }
       .animation(.spring(response: 0.3, dampingFraction: 0.85), value: copyTimelineState)
-      .frame(width: stylePreviewAfter ? 122 : 104, height: stylePreviewAfter ? 26 : 23)
+      .fixedSize(horizontal: true, vertical: false)
+      .padding(.horizontal, 8)
+      .frame(minWidth: stylePreviewAfter ? 122 : 104)
+      .frame(height: stylePreviewAfter ? 26 : 23)
       .foregroundColor(textColor)
       .background(background)
       .background {
@@ -513,6 +532,17 @@ extension MainView {
       reassertOnPressEnd: true
     )
     .accessibilityLabel(Text("Copy timeline to clipboard"))
+  }
+}
+
+/// Applies the footer's scroll-driven fade. Reading `state` here, in its own
+/// small view, means only this view re-renders when the fade changes.
+private struct TimelineFooterFade<Content: View>: View {
+  @ObservedObject var state: TimelineFooterState
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    content.opacity(state.opacity)
   }
 }
 

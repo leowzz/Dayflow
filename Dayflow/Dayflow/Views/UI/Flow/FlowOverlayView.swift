@@ -15,6 +15,13 @@ import SwiftUI
 struct FlowOverlayView: View {
   @ObservedObject private var mirror = FlowSessionMirror.shared
   @State private var showSnoozeOptions = false
+  /// Nudges start as just the creature; the bubble and replies appear once
+  /// the user hovers over it (and then stay until the overlay changes).
+  @State private var revealed = false
+  /// The feisty demo's reply waits for the fire to start (see updateCreature).
+  @State private var demoReplyReady = false
+  private static let fireBeginLength: TimeInterval = 9.625
+  private static let demoFireStart: TimeInterval = 5.0
 
   /// The 1280×768 clip canvas rendered at half size, plus a little headroom
   /// so bubbles can float above it.
@@ -25,11 +32,23 @@ struct FlowOverlayView: View {
     ZStack(alignment: .topLeading) {
       // Always mounted: exit clips play while the overlay state is already
       // .hidden, just before the panel fades out.
-      FlowCreatureVideoView()
+      FlowCreatureVideoView(variant: mirror.overlayVariant)
         .frame(width: Self.videoSize.width, height: Self.videoSize.height)
         .offset(
           x: Self.rootSize.width - Self.videoSize.width,
-          y: Self.rootSize.height - Self.videoSize.height)
+          y: mirror.overlayVariant.anchorsToTop ? 0 : Self.rootSize.height - Self.videoSize.height)
+
+      // Invisible hotspot over the creature's body: hovering reveals the
+      // bubble and replies, dragging moves where the creature comes from.
+      if mirror.overlay != .hidden {
+        FlowCreatureHotspot(
+          onHover: { hovering in
+            if hovering, !revealed { withAnimation(.spring(duration: 0.3)) { revealed = true } }
+          }
+        )
+        .frame(width: hotspotRect.width, height: hotspotRect.height)
+        .offset(x: hotspotRect.minX, y: hotspotRect.minY)
+      }
 
       switch mirror.overlay {
       case .hidden:
@@ -37,19 +56,33 @@ struct FlowOverlayView: View {
       case .toast(let message):
         speechBubble(message, layout: .edge)
       case .nudge(let message, let escalated):
-        speechBubble(message, layout: escalated ? .scene : .edge)
-        nudgePills
+        if revealed {
+          speechBubble(
+            message, layout: escalated && mirror.overlayVariant == .side ? .scene : .edge
+          )
+          .transition(.opacity.combined(with: .scale(scale: 0.9)))
+          nudgePills
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        }
       case .onBreak:
         breakBubble
+      case .demo(let message, let reply, let feisty):
+        demoBubble(message, reply: reply, feisty: feisty)
+          .transition(.opacity.combined(with: .scale(scale: 0.9)))
       case .sessionEnded:
-        speechBubble("Time's up! Great work.", layout: .edge)
-        sessionEndedPills
+        if revealed {
+          speechBubble(String(localized: "Time's up! Great work."), layout: .edge)
+            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+          sessionEndedPills
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        }
       }
     }
     .frame(width: Self.rootSize.width, height: Self.rootSize.height, alignment: .topLeading)
     .animation(.spring(duration: 0.3), value: mirror.overlay)
     .onChange(of: mirror.overlay) { oldValue, newValue in
       showSnoozeOptions = false
+      revealed = false
       updateCreature(from: oldValue, to: newValue)
     }
     .onAppear {
@@ -57,20 +90,56 @@ struct FlowOverlayView: View {
     }
   }
 
+  /// Where the creature's body sits in the panel for each layout (root
+  /// coordinates, top-left origin), generous enough to catch a hover.
+  private var hotspotRect: CGRect {
+    switch mirror.overlayVariant {
+    case .side: return CGRect(x: 470, y: 150, width: 210, height: 290)
+    case .top: return CGRect(x: 250, y: 40, width: 260, height: 220)
+    case .peek: return CGRect(x: 260, y: 0, width: 200, height: 150)
+    }
+  }
+
   // MARK: - Creature clip selection
 
   private func updateCreature(from old: FlowOverlayPresentation, to new: FlowOverlayPresentation) {
     let player = FlowCreaturePlayer.shared
+    let variant = mirror.overlayVariant
     switch new {
     case .hidden:
       break  // Exit clips are driven by FlowOverlayController before hiding.
     case .nudge(_, true):
       player.play(.fireBegin, thenLoop: .fireLoop)
-    case .toast, .sessionEnded, .nudge:
-      if old == .hidden {
-        player.play(.entrance, thenLoop: .waveLoop)
-      } else {
-        player.ensureLoop(.waveLoop)
+    case .demo(_, _, true):
+      // Onboarding skips the long glare and opens just before the eyes catch
+      // fire; the reply only shows up once the creature is breathing fire.
+      player.play(.fireBegin, thenLoop: .fireLoop, startAt: Self.demoFireStart)
+      demoReplyReady = false
+      Task { @MainActor in
+        try? await Task.sleep(
+          nanoseconds: UInt64((Self.fireBeginLength - Self.demoFireStart) * 1_000_000_000))
+        if case .demo(_, _, true) = mirror.overlay { withAnimation { demoReplyReady = true } }
+      }
+    case .toast, .sessionEnded, .nudge, .demo:
+      switch variant {
+      case .side:
+        if old == .hidden {
+          player.play(.entrance, thenLoop: .waveLoop)
+        } else {
+          player.ensureLoop(.waveLoop)
+        }
+      case .top:
+        if old == .hidden {
+          player.play(.dropFromTop, thenLoop: .randomListen)
+        } else if player.currentClip != .listen1 && player.currentClip != .listen2 {
+          player.ensureLoop(.randomListen)
+        }
+      case .peek:
+        if old == .hidden {
+          player.play(.peekEnter, thenLoop: .peekWaveLoop)
+        } else {
+          player.ensureLoop(.peekWaveLoop)
+        }
       }
     case .onBreak:
       player.play(.bathBegin, thenLoop: .bathLoop)
@@ -79,16 +148,29 @@ struct FlowOverlayView: View {
 
   // MARK: - Speech bubble
 
-  /// Where the bubble sits: `edge` next to the creature peeking at the right
-  /// edge, `scene` higher up and further left, clear of the fire/tub clips.
+  /// Where the bubble sits: `edge` next to the creature, `scene` higher up
+  /// and further left, clear of the fire/tub clips. The from-above variants
+  /// put the creature mid-panel, so the bubble moves left of it.
   private enum BubbleLayout {
     case edge, scene
 
-    var offset: CGPoint {
-      switch self {
-      case .edge: return CGPoint(x: 430, y: 190)
-      case .scene: return CGPoint(x: 310, y: 84)
+    func offset(in variant: FlowNudgeVariant) -> CGPoint {
+      switch (variant, self) {
+      case (.side, .edge): return CGPoint(x: 430, y: 190)
+      case (.side, .scene): return CGPoint(x: 310, y: 84)
+      case (.top, _): return CGPoint(x: 104, y: 80)
+      case (.peek, _): return CGPoint(x: 140, y: 18)
       }
+    }
+  }
+
+  /// Reply pills sit under the bubble; in the from-above variants they also
+  /// have to clear the creature's body.
+  private var pillsOffset: CGPoint {
+    switch mirror.overlayVariant {
+    case .side: return CGPoint(x: 388, y: 262)
+    case .top: return CGPoint(x: 104, y: 238)
+    case .peek: return CGPoint(x: 140, y: 92)
     }
   }
 
@@ -116,6 +198,48 @@ struct FlowOverlayView: View {
     }
   }
 
+  /// Onboarding's demo: a wider bubble for the longer lines, shown straight
+  /// away (no hover), with its one reply directly underneath.
+  private func demoBubble(_ text: String, reply: String, feisty: Bool) -> some View {
+    VStack(alignment: .trailing, spacing: 7) {
+      Text(text)
+        .font(.custom("Figtree", size: 14))
+        .foregroundColor(.black)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .frame(width: 200, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: "D9D9D9")))
+        .background(alignment: .trailing) {
+          BubbleTail()
+            .fill(Color(hex: "D9D9D9"))
+            .frame(width: 30, height: 16)
+            .offset(x: 19)
+        }
+      // Solid, like the reply pills inside onboarding: this one sits on
+      // whatever window happens to be behind it.
+      Button {
+        mirror.replyToDemo()
+      } label: {
+        Text(reply)
+          .font(.custom("Figtree", size: 14).weight(.medium))
+          .foregroundColor(.white)
+          .padding(.horizontal, 16)
+          .frame(height: 32)
+          .background(Capsule().fill(Color(hex: "FF9F6F")))
+          .overlay(Capsule().strokeBorder(Color(hex: "F4C8B1"), lineWidth: 0.75))
+          .shadow(color: .black.opacity(0.18), radius: 4, y: 1)
+      }
+      .buttonStyle(.plain)
+      .onHover { hovering in
+        if hovering { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+      }
+      .opacity(!feisty || demoReplyReady ? 1 : 0)
+      .allowsHitTesting(!feisty || demoReplyReady)
+    }
+    .offset(x: feisty ? 257 : 377, y: feisty ? 70 : 170)
+  }
+
   private func bubbleShell<Content: View>(
     layout: BubbleLayout, @ViewBuilder content: () -> Content
   ) -> some View {
@@ -135,68 +259,70 @@ struct FlowOverlayView: View {
           .frame(width: 30, height: 16)
           .offset(x: 19)
       }
-      .offset(x: layout.offset.x, y: layout.offset.y)
+      .offset(
+        x: layout.offset(in: mirror.overlayVariant).x, y: layout.offset(in: mirror.overlayVariant).y
+      )
   }
 
   // MARK: - Nudge pills
 
   private var nudgePills: some View {
     VStack(alignment: .leading, spacing: 7) {
-      pill(background: .white.opacity(0.5)) {
+      pill(background: .white) {
         showSnoozeOptions = false
         mirror.respondBackToWork()
       } label: {
         HStack(spacing: 4) {
-          pillText("Whoops! I'll get back to work.")
+          pillText(String(localized: "Whoops! I'll get back to work."))
           Image(systemName: "chevron.down")
             .font(.system(size: 9, weight: .semibold))
             .foregroundColor(.black.opacity(0.7))
         }
       }
 
-      pill(background: .white.opacity(showSnoozeOptions ? 0.8 : 0.5)) {
+      pill(background: showSnoozeOptions ? Color(hex: "F1F1F1") : .white) {
         showSnoozeOptions.toggle()
       } label: {
-        pillText("Just a few more minutes!")
+        pillText(String(localized: "Just a few more minutes!"))
       }
 
       if showSnoozeOptions {
         HStack(spacing: 5) {
           ForEach([5, 10, 15], id: \.self) { minutes in
-            pill(background: .white.opacity(0.75)) {
+            pill(background: .white) {
               showSnoozeOptions = false
               mirror.snooze(minutes: minutes)
             } label: {
-              pillText("\(minutes) min")
+              pillText(String(localized: "\(minutes) min"))
             }
           }
         }
       }
 
-      pill(background: .white.opacity(0.5)) {
+      pill(background: .white) {
         showSnoozeOptions = false
         mirror.correctMistake()
       } label: {
-        pillText("Correct Flow's mistake")
+        pillText(String(localized: "Correct Flow's mistake"))
       }
     }
-    .offset(x: 388, y: 262)
+    .offset(x: pillsOffset.x, y: pillsOffset.y)
   }
 
   private var sessionEndedPills: some View {
     VStack(alignment: .leading, spacing: 7) {
-      pill(background: .white.opacity(0.5)) {
+      pill(background: .white) {
         mirror.openFlowTab()
       } label: {
-        pillText("Start a new session")
+        pillText(String(localized: "Start a new session"))
       }
-      pill(background: .white.opacity(0.5)) {
+      pill(background: .white) {
         mirror.dismissOverlay()
       } label: {
-        pillText("Done")
+        pillText(String(localized: "Done"))
       }
     }
-    .offset(x: 388, y: 262)
+    .offset(x: pillsOffset.x, y: pillsOffset.y)
   }
 
   private func pillText(_ title: String) -> some View {
@@ -214,9 +340,90 @@ struct FlowOverlayView: View {
       label()
         .padding(.horizontal, 10)
         .frame(height: 26)
+        // Opaque with an edge and a shadow: the pills sit over whatever is on
+        // screen, and a translucent white one vanishes on a white page.
         .background(RoundedRectangle(cornerRadius: 10).fill(background))
+        .overlay(
+          RoundedRectangle(cornerRadius: 10).stroke(Color.black.opacity(0.1), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.16), radius: 4, y: 1)
     }
     .buttonStyle(.plain)
+    .onHover { hovering in
+      if hovering { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+    }
+  }
+}
+
+/// Transparent view over the creature. Tracks the mouse even though the
+/// panel never activates, and turns a drag into a panel move along the
+/// layout's free axis (see FlowOverlayController.drag).
+private struct FlowCreatureHotspot: NSViewRepresentable {
+  let onHover: (Bool) -> Void
+
+  func makeNSView(context: Context) -> HotspotView {
+    let view = HotspotView()
+    view.onHover = onHover
+    return view
+  }
+
+  func updateNSView(_ nsView: HotspotView, context: Context) {
+    nsView.onHover = onHover
+  }
+
+  final class HotspotView: NSView {
+    var onHover: ((Bool) -> Void)?
+    private var dragStart: NSPoint?
+    private var dragged = false
+
+    override func updateTrackingAreas() {
+      super.updateTrackingAreas()
+      trackingAreas.forEach(removeTrackingArea)
+      addTrackingArea(
+        NSTrackingArea(
+          rect: bounds,
+          options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+          owner: self, userInfo: nil))
+    }
+
+    // Entering alone misses a pointer that was already over the creature when
+    // it arrived, or when a nudge turned into the fire one and hid the replies
+    // again; any movement inside counts as a hover too.
+    override func mouseMoved(with event: NSEvent) {
+      onHover?(true)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+      onHover?(true)
+      NSCursor.openHand.set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+      onHover?(false)
+      if dragStart == nil { NSCursor.arrow.set() }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+      dragStart = NSEvent.mouseLocation
+      dragged = false
+      NSCursor.closedHand.set()
+      FlowOverlayController.shared.beginDrag()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+      guard let dragStart else { return }
+      let now = NSEvent.mouseLocation
+      let delta = NSPoint(x: now.x - dragStart.x, y: now.y - dragStart.y)
+      if abs(delta.x) > 3 || abs(delta.y) > 3 { dragged = true }
+      if dragged { FlowOverlayController.shared.drag(by: delta) }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+      if dragged { FlowOverlayController.shared.endDrag() }
+      dragStart = nil
+      dragged = false
+      NSCursor.openHand.set()
+    }
   }
 }
 
@@ -250,6 +457,9 @@ private struct CountdownText: View {
 
   private func formatted(remaining: TimeInterval) -> String {
     let total = max(0, Int(remaining))
-    return String(format: "%d:%02d left", total / 60, total % 60)
+    let clock = String(format: "%d:%02d", total / 60, total % 60)
+    return String(
+      localized: "\(clock) left",
+      comment: "Break countdown; the argument is a m:ss clock such as 4:59.")
   }
 }

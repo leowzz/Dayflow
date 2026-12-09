@@ -18,6 +18,8 @@ struct ActivityCard: View {
   @EnvironmentObject private var appState: AppState
   @EnvironmentObject private var categoryStore: CategoryStore
   @EnvironmentObject private var retryCoordinator: RetryCoordinator
+  @ObservedObject private var providerProblems = ProviderProblemCenter.shared
+  @ObservedObject private var providerSignIn = ProviderSignIn.shared
   @AppStorage(TimelapsePreferences.saveAllTimelapsesToDiskKey) private var saveAllTimelapsesToDisk =
     false
 
@@ -39,7 +41,7 @@ struct ActivityCard: View {
 
   private let timeFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.dateFormat = "h:mm a"
+    formatter.timeStyle = .short
     return formatter
   }()
 
@@ -244,7 +246,7 @@ struct ActivityCard: View {
                     }
                   },
                   diameter: 24,
-                  accessibilityLabel: "Change category"
+                  accessibilityLabel: String(localized: "Change category")
                 )
               }
             }
@@ -330,19 +332,22 @@ struct ActivityCard: View {
         }
     } else {
       HStack(alignment: .center, spacing: 6) {
-        Text(activity.title)
-          .font(
-            Font.custom("Figtree", size: 16)
-              .weight(.semibold)
-          )
-          .foregroundColor(stylePreviewAfter && theme.isDark ? .white : .black)
-          .onTapGesture { startTitleEdit(for: activity) }
+        Text(
+          isFailedCard(activity)
+            ? activity.waitingTitle ?? String(localized: "Processing failed") : activity.title
+        )
+        .font(
+          Font.custom("Figtree", size: 16)
+            .weight(.semibold)
+        )
+        .foregroundColor(stylePreviewAfter && theme.isDark ? .white : .black)
+        .onTapGesture { startTitleEdit(for: activity) }
 
         if isHoveringTitle && !isFailedCard(activity) {
           CategoryEditCircleButton(
             action: { startTitleEdit(for: activity) },
             diameter: 24,
-            accessibilityLabel: "Edit title"
+            accessibilityLabel: String(localized: "Edit title")
           )
         }
       }
@@ -377,7 +382,7 @@ struct ActivityCard: View {
           )
           .foregroundColor(Color(red: 0.55, green: 0.55, blue: 0.55))
 
-        renderMarkdownText(activity.summary)
+        renderMarkdownText(summaryText(for: activity))
           .font(
             Font.custom("Figtree", size: 12)
           )
@@ -387,7 +392,9 @@ struct ActivityCard: View {
           .textSelection(.enabled)
       }
 
-      if !activity.detailedSummary.isEmpty && activity.detailedSummary != activity.summary {
+      if !isFailedCard(activity) && !activity.detailedSummary.isEmpty
+        && activity.detailedSummary != activity.summary
+      {
         VStack(alignment: .leading, spacing: 3) {
           Text("DETAILED SUMMARY")
             .font(
@@ -407,6 +414,19 @@ struct ActivityCard: View {
         }
       }
     }
+  }
+
+  /// Failed cards saved before the failure rework carry raw error text
+  /// ("Failed to process 15 minutes… An unexpected error occurred."), so they
+  /// get a plain sentence instead. Newer failed cards are already plain.
+  private func summaryText(for activity: TimelineActivity) -> String {
+    guard isFailedCard(activity), activity.summary.hasPrefix("Failed to process") else {
+      return activity.summary
+    }
+    return String(
+      localized:
+        "This time couldn't be turned into cards yet. Dayflow will try again automatically. Your recording is saved."
+    )
   }
 
   private func renderMarkdownText(_ content: String) -> Text {
@@ -475,7 +495,13 @@ struct ActivityCard: View {
     let isProcessing = retryCoordinator.isActive(batchId: activity.batchId)
     let isDisabled = retryCoordinator.isRunning
 
-    if isProcessing {
+    if !isProcessing, let provider = providerProblems.problem?.signInProviderID,
+      activity.waitingTitle == "Waiting for \(ProviderSignIn.displayName(for: provider))"
+    {
+      // Waiting on a signed-out provider: signing in is the fix, and Dayflow retries after.
+      // Cards waiting for the internet or a retry after sleep keep their Retry button.
+      signInButton(for: provider)
+    } else if isProcessing {
       // Processing state - beige pill with spinner
       HStack(alignment: .center, spacing: 4) {
         ProgressView()
@@ -521,6 +547,37 @@ struct ActivityCard: View {
       .hoverScaleEffect(enabled: !isDisabled, scale: 1.02)
       .pointingHandCursorOnHover(enabled: !isDisabled, reassertOnPressEnd: true)
     }
+  }
+
+  private func signInButton(for provider: LLMProviderID) -> some View {
+    let isWaiting = providerSignIn.state == .waiting(provider)
+    let name = ProviderSignIn.displayName(for: provider)
+    return Button(action: {
+      providerSignIn.start(provider, source: "timeline_card")
+      // Nothing opened because the tool isn't on this Mac, so show the card that says so.
+      if providerSignIn.toolIsMissing { providerProblems.showCardAgain() }
+    }) {
+      Text(
+        isWaiting
+          ? String(localized: "Waiting for sign-in…") : String(localized: "Sign in to \(name)")
+      )
+      .font(.custom("Figtree", size: 13).weight(.medium))
+      .lineLimit(1)
+      .foregroundColor(theme.primaryButtonText)
+      .padding(.horizontal, 12)
+      .padding(.vertical, 8)
+      .background(
+        Capsule(style: .continuous)
+          .fill(theme.primaryButtonFill)
+          .overlay(
+            Capsule(style: .continuous).strokeBorder(theme.primaryButtonBorder, lineWidth: 1)
+          )
+      )
+    }
+    .buttonStyle(PlainButtonStyle())
+    .disabled(isWaiting)
+    .opacity(isWaiting ? 0.7 : 1)
+    .pointingHandCursorOnHover(enabled: !isWaiting, reassertOnPressEnd: true)
   }
 
   private func handleRetry(for activity: TimelineActivity) {
@@ -596,7 +653,7 @@ struct ActivityCard: View {
         .contentShape(Rectangle())
         .onTapGesture {
           guard let cardId = activity.recordId else {
-            slideshowError = "This activity cannot load a slideshow."
+            slideshowError = String(localized: "This activity cannot load a slideshow.")
             return
           }
           openSlideshow(for: activity, cardId: cardId)
@@ -710,9 +767,9 @@ private enum ActivityCardTimelapseError: LocalizedError {
   var errorDescription: String? {
     switch self {
     case .timelineCardMissing:
-      return "Could not find this activity in storage."
+      return String(localized: "Could not find this activity in storage.")
     case .noScreenshots:
-      return "No screenshots are available for this activity range."
+      return String(localized: "No screenshots are available for this activity range.")
     }
   }
 }

@@ -39,3 +39,7 @@ tools/dayflow-cli/.build/
 dist/
 __pycache__/
 !.env
+
+# Research and analysis notes (local only)
+reports/
+research_notes/

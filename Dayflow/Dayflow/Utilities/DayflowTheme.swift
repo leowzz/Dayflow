@@ -23,9 +23,9 @@ enum DayflowAppearance: String, CaseIterable, Identifiable {
 
   var title: String {
     switch self {
-    case .system: return "System"
-    case .light: return "Light"
-    case .dark: return "Dark"
+    case .system: return String(localized: "System")
+    case .light: return String(localized: "Light")
+    case .dark: return String(localized: "Dark")
     }
   }
 
@@ -723,6 +723,10 @@ struct InnerGlow<S: InsettableShape>: View {
       .strokeBorder(color, lineWidth: spread ?? radius)
       .blur(radius: blur ?? radius)
       .clipShape(shape)
+      // Bakes the blurred, clipped glow into one bitmap. Without this the
+      // blur and clip stay live effects that are recomputed every frame the
+      // view moves (e.g. on every timeline card while scrolling).
+      .drawingGroup()
       .allowsHitTesting(false)
   }
 }

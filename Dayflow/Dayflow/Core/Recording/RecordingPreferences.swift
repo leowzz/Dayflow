@@ -47,8 +47,8 @@ enum ScreenshotConfig {
 
   static func label(forInterval interval: TimeInterval) -> String {
     let seconds = Int(interval)
-    if seconds >= 60 { return "Every \(seconds / 60) min" }
-    return "Every \(seconds) sec"
+    if seconds >= 60 { return String(localized: "Every \(seconds / 60) min") }
+    return String(localized: "Every \(seconds) sec")
   }
 
   static func label(forHeight height: Int) -> String {
@@ -59,5 +59,29 @@ enum ScreenshotConfig {
     DispatchQueue.main.async {
       NotificationCenter.default.post(name: didChange, object: nil)
     }
+  }
+}
+
+/// Settings for the accessibility recorder (clicks, typing and screen text,
+/// written next to the recordings). Off for users until it's been checked for
+/// CPU use and file size; on in debug builds.
+enum AccessibilityCaptureConfig {
+  /// Overrides the default when set:
+  /// `defaults write teleportlabs.com.Dayflow accessibilityCaptureEnabled -bool YES`
+  static let enabledKey = "accessibilityCaptureEnabled"
+
+  /// Logs are deleted once the screenshots from the same time are gone, and
+  /// never kept longer than this.
+  static let maxRetention: TimeInterval = 7 * 24 * 60 * 60
+
+  static var isEnabled: Bool {
+    if let stored = UserDefaults.standard.object(forKey: enabledKey) as? Bool {
+      return stored
+    }
+    #if DEBUG
+      return true
+    #else
+      return false
+    #endif
   }
 }

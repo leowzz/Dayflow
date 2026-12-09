@@ -36,6 +36,8 @@ struct WeekTimelineActivityCard: View {
   let faviconSecondaryHost: String?
   let statusLine: String?
   let failureCount: Int
+  /// Set when the batch is waiting rather than failed, e.g. "Waiting for Claude".
+  var waitingTitle: String? = nil
   let isRetryActive: Bool
   let onHoverChanged: (Bool) -> Void
   let onTap: () -> Void
@@ -54,8 +56,10 @@ struct WeekTimelineActivityCard: View {
   }
 
   private var displayTitle: String {
-    guard isFailedCard, failureCount > 1 else { return title }
-    return "\(title) · \(failureCount) intervals"
+    guard isFailedCard else { return title }
+    let failedTitle = waitingTitle ?? String(localized: "Processing failed")
+    guard failureCount > 1 else { return failedTitle }
+    return String(localized: "\(failedTitle) · \(failureCount) intervals")
   }
 
   // Title font size is a single constant across every card in the grid — no

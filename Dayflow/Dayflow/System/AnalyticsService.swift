@@ -418,6 +418,26 @@ final class AnalyticsService {
     return PostHogSDK.shared.getFeatureFlag(key) as? String
   }
 
+  /// The raw flag value: Bool for boolean flags, String for multivariate ones,
+  /// nil when unknown or analytics is off.
+  func featureFlagValue(_ key: String) -> Any? {
+    guard isOptedIn else { return nil }
+    return PostHogSDK.shared.getFeatureFlag(key)
+  }
+
+  /// Posted on the main thread each time flag values arrive from PostHog, whether from
+  /// the fetch at launch or from `reloadFeatureFlags()`.
+  static let featureFlagsDidLoad = PostHogSDK.didReceiveFeatureFlags
+
+  /// Fetches fresh flag values from PostHog. The SDK only fetches them at launch, so
+  /// without this a rollout change waits for the app's next relaunch. Listen for
+  /// `featureFlagsDidLoad` to act on the new values. Does nothing while a fetch is
+  /// already running, since that one posts the same notification.
+  func reloadFeatureFlags() {
+    guard isOptedIn else { return }
+    PostHogSDK.shared.reloadFeatureFlags()
+  }
+
   func screen(_ name: String, _ props: [String: Any] = [:]) {
     // Implement as a regular capture for consistency
     capture("screen_viewed", ["screen": name].merging(props, uniquingKeysWith: { _, new in new }))
@@ -562,6 +582,10 @@ final class AnalyticsService {
       "os_version": osVersion,
       "device_model": device,
       "locale": locale,
+      // Locale.current reflects the app's supported localization, so it cannot
+      // tell us which languages users would prefer us to support next.
+      "preferred_language": Locale.preferredLanguages.first ?? "und",
+      "interface_language": Bundle.main.preferredLocalizations.first ?? "en",
       "time_zone": tz,
         // dynamic values will be updated later as needed
     ])

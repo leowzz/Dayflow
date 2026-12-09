@@ -139,14 +139,15 @@ extension StorageManager {
     let presentAlert = {
       let alert = NSAlert()
       alert.alertStyle = .critical
-      alert.messageText = "Dayflow Can't Open Its Database"
-      alert.informativeText = """
-        Dayflow couldn't open its database and has to quit. This usually happens \
-        when the disk is full — free up some space and open Dayflow again.
+      alert.messageText = String(localized: "Dayflow Can't Open Its Database")
+      alert.informativeText = String(
+        localized: """
+          Dayflow couldn't open its database and has to quit. This usually happens \
+          when the disk is full. Free up some space and open Dayflow again.
 
-        Error: \(error)
-        """
-      alert.addButton(withTitle: "Quit")
+          Error: \(error)
+          """)
+      alert.addButton(withTitle: String(localized: "Quit"))
       alert.runModal()
     }
 
@@ -427,6 +428,7 @@ extension StorageManager {
   }
 
   func performPurgeIfNeeded() {
+    defer { pruneAccessibilityLogs() }
     do {
       let limit = StoragePreferences.recordingsLimitBytes
 
@@ -492,6 +494,21 @@ extension StorageManager {
     } catch {
       print("❌ Purge error: \(error)")
     }
+  }
+
+  /// Accessibility logs follow the screenshots: once the frames from a
+  /// stretch of time are purged, its logs go too. They're also never kept
+  /// longer than `AccessibilityCaptureConfig.maxRetention`, even with
+  /// unlimited storage.
+  func pruneAccessibilityLogs() {
+    var cutoff = Date().addingTimeInterval(-AccessibilityCaptureConfig.maxRetention)
+    let oldestScreenshotTs = try? timedRead("oldestLiveScreenshot") { db in
+      try Int.fetchOne(db, sql: "SELECT MIN(captured_at) FROM screenshots WHERE is_deleted = 0")
+    }
+    if let oldestScreenshotTs = oldestScreenshotTs ?? nil {
+      cutoff = max(cutoff, Date(timeIntervalSince1970: TimeInterval(oldestScreenshotTs)))
+    }
+    AccessibilityLogStore.shared.prune(before: cutoff)
   }
 
   func cleanupRecordingStragglers() {
