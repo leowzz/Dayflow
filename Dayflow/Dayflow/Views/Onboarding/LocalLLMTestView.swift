@@ -195,7 +195,8 @@ struct LocalLLMTestView: View {
           ]
         )
       ],
-      maxTokens: 10
+      // Leave room for thinking/reasoning tokens before the final single-word answer.
+      maxTokens: 2048
     )
 
     var request = URLRequest(url: url)
